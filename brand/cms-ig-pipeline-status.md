@@ -242,6 +242,44 @@ human regenerating it.
 
 
 
+### (h) 2026-11-30 — week 11: the queue is live and working; the token is the only remaining input
+
+**84 days dark.** Last publish still `Dc_tQYJFiEw` (2026-09-07); `data/instagram-published.jsonl`
+still 17 records, untouched since `2026-09-07T18:02:28Z`. Nothing else has changed on the
+credential side since Sep 1:
+
+| Check | Value |
+|---|---|
+| `graph.instagram.com/v21.0/me` | `OAuthException 190` — *"session has been invalidated because the user changed their password or Facebook has changed the session for security reasons"* |
+| `WorkBench/.env` mtime | `Sep 1 10:08` — **90 days untouched**; `token_len=163` |
+| Tenant `futxwjdirtywkkkxqxhd` | `ENOTFOUND` / getaddrinfo failed (unchanged; **no longer on the publish path**) |
+| `data/ig-queue.jsonl` | 6 slots queued 11-30 → 12-06, all captions valid |
+
+**The week-10 work proved itself, and the proof is a failure message.** The hourly sweep fired at
+22:06 (a 1-day catch-up — the box slept from 11/29 ~21:00) and did exactly the right thing with a
+live-but-dead token: it read the file queue, named the due post, attempted it, and lost nothing —
+`20261130-1400-e5d2b5 marked failed (re-queue it to retry)` with the 190 verbatim. That entry is
+**not consumed**: `instagram-publish-sweep.ts` re-queues `failed` entries in memory on every run
+(lines ~343–351) while the entry is still inside the 48 h window, so the Mon post publishes if a
+token exists before **Wed 12-02 14:00**. Same automatic retry applies to Tue–Sun at their slots.
+This is the first time in eleven weeks that a probe has *pushed a post forward* rather than just
+reporting an outage.
+
+- Assets re-verified end-to-end, not by status code alone: 11/11 `200` **with real bodies** —
+  `20261123-132056-dashboard.webp` 25,466 B `image/webp` 993×1241; `cms-carousel-20261206-01.png`
+  143,339 B `PNG 1080×1350`. (A bare `curl -o /dev/null` on this host reports `size_download=0`;
+  always `-o file` + `file`/`ls` before believing a 200.)
+- Captions machine-validated: 6/6 within 120–250 chars (186–245), 2 hashtags each, `www.cmstrength.fit`
+  present, exactly one asset shape per entry.
+- **Meta console is logged out** in Jeff's own browser profile: `developers.facebook.com/apps/879813191659439/`
+  redirects to `business.facebook.com/business/loginpage/`. Consistent with the 190 message (password
+  change killed the session). The token cannot be self-healed — no credentials were entered and none
+  will be.
+- 0 Higgsfield credits spent (balance 270); the Thu reel stays unbuilt by design.
+- **Nothing drafted for 12-07 → 12-13.** With a token-only blocker, a second speculative week is the
+  same rot this pipeline has specialised in for eleven weeks. The rotation resumes the Monday after a
+  token exists.
+
 ## Why those 20 never went out (verified from cron outputs, not guessed)
 
 | Cause | Count | Evidence |
@@ -359,6 +397,7 @@ of the 20 existing nodes. They should be reconciled (marked `ARCHIVED`) rather t
 ## Run log
 
 - **2026-11-23** — week 10. Blockers identical (tenant `ENOTFOUND`, token `OAuthException 190`, `.env` mtime `Sep 1 10:08`) so diagnosis cost 20 s and the rest of the run went into shipping **`1754e31`** — the file-backed queue is code now, and `instagram-publish-sweep.ts` publishes with no database at all (proved against the real dead tenant: `DB UNAVAILABLE … publishing from file queue only`, names the due post, exit 0). Found and fixed a second, self-inflicted blocker the builder couldn't see: the cron wrapper's dead-DB preflight `sys.exit(1)`'d *before* the sweep ran, which would have made the queue inert — it now warns and continues. **First week since 2026-09-07 with content written**: 6 of 7 slots for 11-30 → 12-06 are in `data/ig-queue.jsonl` (5 singles + the Foundation/Strength/Peak carousel), 11 assets live at 200, 0 Higgsfield credits spent, reel held until a token exists. Preview: `file=6 … future=6 bad-lines=0`. Run log for the human: still 17 published records; nothing has gone out in **77 days**.
+- **2026-11-30** — week 11 dark, **84 days** (last publish 2026-09-07 `Dc_tQYJFiEw`; `instagram-published.jsonl` still 17 records). Fired **22:06** instead of 08:00 (14h late, catch-up after the box slept 11/29 ~21:00 → 11/30 22:06; doctor shows three sibling jobs 4h/6h50m/1d late, so this is host sleep, not a scheduler bug). Token `OAuthException 190 session has been invalidated … password changed` (`len=163`), `.env` mtime still `Sep 1 10:08`; tenant `ENOTFOUND` — but the DB is no longer on the publish path, which is the point. **First real attempt in 84 days:** the 22:06 sweep read the file queue, named the due Mon post, tried it, and recorded `20261130-1400-e5d2b5 marked failed (re-queue it to retry)` — and because the sweep re-queues `failed` entries in memory each run inside the 48 h window, that post is still publishable until Wed 12-02 14:00. Assets verified with real bodies (11/11; 25 KB WebP, 143 KB 1080×1350 PNG), all 6 captions machine-validated (186–245 chars, 2 tags, CTA). Tried to self-heal the token: Jeff's browser profile is **logged out** of the Meta console, so no credentials were entered and none will be. **0 nodes, 0 drafts for 12-07..12-13, 0 Higgsfield credits** — a token-only blocker does not justify a second speculative week. See section (h).
 - **2026-09-28** — found the one-shot publisher model already dead (15 grace-window retirements); built the recurring sweep. No content drafted (token dead).
 - **2026-10-05** — week 3 dark. Token re-verified live and **still dead** (`OAuthException 190`); `WorkBench/.env` mtime `Sep 1 10:08` (nothing written since). 20 unpublished nodes, all 8/29–9/23; 48h stale-skip → sweep eligible=0, so nothing is publishable and nothing was published. Sweep healthy (hourly, last run 10/05 08:00 `ok`). `cms-ig-token-refresh` fired 10/01 and recorded the dead token verbatim — deliver `local`, so unseen. Target week 10/12–10/18: 0 nodes created (health gate: draft nothing while the token is dead). 0 Higgsfield credits spent. `hermes cron doctor` still lists fire-watchdog, backup watchdog and GSC watchdog as *not delivered* — no alarm wire.
 - **2026-10-12** — week 4 dark. Token re-verified live and still dead (`OAuthException 190`, two endpoints); `.env` mtime still `Sep 1 10:08`, token not in the process env, `env.ts` has no Instagram reference (its Oct 7 edits are unrelated) — `.env` remains the only source. DB read live: 31 `instagram` nodes, **20 unpublished, all `SCHEDULED`, 8/29–9/23**, none dated ≥10/12; last publish 2026-09-07 (`Dc_tQYJFiEw`) = **35 days**. Target week 10/19–10/25 → 0 nodes (health gate: draft nothing while the token is dead). 0 Higgsfield credits spent. **New this week — the host sleeps:** sweep 10/11 13:57 timed out at 3600s (resolved), hourly fires gapped ~13:00–18:29, and this batch fired 17:00 (8h 59m late, catch-up). The sweep's hourly cadence + 48h window absorbs that (late, never lost); the one-shot model could not.
