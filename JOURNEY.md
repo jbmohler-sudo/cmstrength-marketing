@@ -11,8 +11,9 @@
 ---
 
 ## Current State
-> Updated: 2026-11-06
+> Updated: 2026-12-02
 
+- **2026-12-02 blog publish:** "Powerlifting and Hypertrophy Program" guide live (55 posts), Programming & Periodization silo, full publish checklist + silo links in commit 7d57c86560.
 - **2026-11-06 silo repair:** link audit of all 54 posts found the Oct 3 weave intact on pre-Oct-3 posts but drift on the 17 published since (5 orphans, 12 spokes missing their pillar link, 11 index cards appended to the wrong group). 36 in-body links added across 18 posts and the cards re-homed; back to 0 orphans, every spoke links its pillar, all 6 pillars link every spoke (32f0ae9).
 - **2026-10-04 TDEE calculator:** `/tools/tdee-calculator` built (own code) and linked from every footer, the tools index, both sitemaps and the TDEE post. Squat-guide JSON-LD comma fixed (GSC structured-data email); Validate fix pending in GSC.
 - **2026-10-03 follow-up:** WizeMeals links removed (Hard Rule wins), 30 titles cut to 60 chars, homepage `#guides` block lists the 6 newest posts (AGENTS.md publish step 4).
@@ -98,6 +99,14 @@ which also makes its content more credible on health-adjacent topics.
 
 ## Session Log
 
+### 2026-12-02 — Published Powerlifting and Hypertrophy Program guide (7d57c86560)
+**Did:** Wednesday blog publish from the OpenSEO saved-keyword queue: "powerlifting and hypertrophy program" (vol 50, KD 0), the highest-volume keyword with no dedicated post. Higher-volume candidates were already targeted by existing posts (peaking by the meet-prep pillar's keywords, "how to program powerlifting" by powerlifting-program-guide), so this was the top clean gap; 3+ unused keywords remain (Candito, GZCL), no refill research needed. New post `public/blog/powerlifting-and-hypertrophy-program.html` (3,241 words, Rugged Pro voice, 4 verified citations: Schoenfeld 2014, Morton 2016, Schoenfeld 2017, Williams 2017) with generated hero image, filed in Programming & Periodization. Publish commit carried the full AGENTS.md checklist plus the silo step: card in the Programming section of blog.html (18 → 19 ARTICLES), in-body pillar link to the periodization guide, lateral links to bodybuilding-vs-powerlifting and submaximal-training, back-link added to the pillar's Hypertrophy/Accumulation section, loc in both sitemaps (80 URLs, identical sets, /signup kept), homepage #guides card at front with the oldest (powerlifting-autoregulation) removed. CTA-leftover check passed; JSON-LD parses. Content Calendar event created for Thu 2026-12-03 09:00 ET ("CMS X | Powerlifting and Hypertrophy").
+**Decided:** Nothing new — standing publish-direct approval (2026-09-16) covers posts.
+**Killed:** —
+**Deferred:** Indexing request for the new URL (GSC URL Inspection, manual).
+**State after:** 55 blog posts live (54 + 1); silo intact: new spoke links pillar + 2 siblings, pillar links back, no orphans.
+**Next:** Wednesday cadence continues; next clean queue picks are the Candito and GZCL program keywords.
+
 ### 2026-11-06 — Silo interlinking repair: 36 links, index regrouped (32f0ae9) (Muse)
 **Did:** Full link-graph audit of all 54 live posts (article body + KEEP READING silo block) against INTERNAL_LINKING.md. The Oct 3 weave still holds on the 37 pre-Oct-3 posts; all drift sits in the 17 posts published since: 5 orphans (deadlift-program, intermediate-powerlifting-program, over-40-strength-training, powerlifting-vs-weightlifting, smolov-squat-program), 12 spokes with no link to their pillar, the periodization pillar linking only 3 of 12 spokes and meet-prep 4 of 9, and 11 blog-index cards appended to Meet Prep & The Big Three regardless of topic (count label stuck at "05 ARTICLES" while holding 21 cards). Fix shipped in 32f0ae9: 36 in-body insertions across 18 posts (19 spoke pillar/lateral fixes, 1 orphan fix from deadlift-form-guide, 16 pillar back-links) with anchors meeting the ~40-char rule, and the 11 cards re-homed on public/blog.html (After-40 12 cards, Programming & Periodization 13, Meet Prep 10 with a corrected label). Verified on the merged link graph before pushing and live after: 0 orphans, 0 spokes missing a pillar link, 6 of 6 pillars linking every spoke, trial CTA still exactly one per post.
 **Decided:** Nothing new — INTERNAL_LINKING.md already specified all of it; the gap was execution at publish time, not policy.
@@ -123,14 +132,6 @@ which also makes its content more credible on health-adjacent topics.
 **Deferred:** Meta descriptions over 160 characters; ~57 short anchors.
 **State after:** Live on main.
 **Next:** Request indexing on the September posts; keep `#guides` current when posts publish.
-
-### 2026-10-03 — Silo interlinking pass + internal-URL hygiene (03cd92f, 4549542) (Claude)
-**Did:** Link-graph audit of every page. Found 498 internal links pointing at 308 redirects (`/index`, `/index#x`, `/methodology/index`, `/blog.html`, `/tools.html`), the source of GSC's "Page with redirect" rows; all now clean URLs, `cms-nav.js` too. Self-canonicals on the 9 indexable pages without one; `noindex` on `/signup` (magic-link page, was indexed empty; also dropped from `sitemap.xml`, where 4a0da87 had added it); footer Tools column lists all 6 tools + `/tools` on every page; `/tools` added to both sitemaps (53 URLs, identical sets); 301 for `/blog/macrocycle-explained`. Silos: pillars of After-40, Adaptive, Meet Prep and Fueling linked to none or almost none of their spokes, 21 spokes had no in-article link from their own silo, and 4 posts were orphans (menopause, stop-at-discomfort, sled drags, deadlift form). Now every spoke links up to its pillar and to at least one sibling in the body, every pillar links down to all spokes, and KEEP READING cards stay in-silo. RPE moved to The Adaptive System group on `/blog` per `docs/silo-architecture.md`. Verified: zero broken internal links, zero links to redirects, zero orphans, tag balance unchanged, pages render (headless Chromium).
-**Decided:** —
-**Killed:** The "in progress" Fueling list on nutrition-is-a-skill (replaced with links to all 9 shipped spokes).
-**Deferred:** Titles over 60 chars on ~30 posts and descriptions over 160; ~57 pre-existing short anchors under the 40-char rule; homepage "Latest guides" block; After-40 vs Masters Track overlap; `carbs-for-powerlifting` links WizeMeals twice (Hard Rules forbid it, `docs/SEO.md` §2 allows it, Jeff to decide).
-**State after:** Shipped (PR #4, rebase-merged 2026-10-03). Live check: all 53 sitemap URLs return 200, zero internal links to redirects.
-**Next:** Merge, confirm Vercel READY, then request indexing on the unindexed September posts.
 
 > Older sessions archived in [JOURNEY_ARCHIVE.md](JOURNEY_ARCHIVE.md).
 
