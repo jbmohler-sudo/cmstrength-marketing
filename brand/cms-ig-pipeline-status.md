@@ -3,9 +3,9 @@
 > Human-readable state of the @centermassstrength auto-publish line.
 > Machine copy of the resume plan: `hermes cron notepad 287b41662faa get ig_pipeline_state`.
 > Procedure + failure modes: skill `cms-instagram-auto` (health gate section).
-> **Last updated: 2026-11-16 by the `cms-ig-weekly-batch` run.**
+> **Last updated: 2026-12-07 by the `cms-ig-weekly-batch` run.**
 
-## State: DOWN — two blockers. (a) **WorkBench database is unreachable — the Supabase project no longer exists in DNS** (new, 2026-10-24) and (b) Instagram token still invalidated (**70 days**, no posts since 2026-09-07; re-verified 2026-11-16). The host-side blackout cause has now been found and fixed (see (c), corrected in (d)); no `pg_dump` of this DB exists anywhere on disk. **Week 9 changed strategy, not state:** the decoupling spec that removes the database from the publish path is written and committed (section (f)).
+## State: DOWN on exactly ONE blocker — the Instagram token (91 days, no posts since 2026-09-07). The Supabase tenant `futxwjdirtywkkkxqxhd` is still `ENOTFOUND`, but since `1754e31` it is **not on the publish path**: `data/ig-queue.jsonl` is the scheduling source of truth and the hourly sweep publishes without a database. Week 11 (11-30 → 12-06) was fully queued and **every one of the six slots failed on the same `OAuthException 190`**, which is the correct behaviour — the queue cannot invent a credential. Week 12 opened by fixing the thing that made this outage invisible for three months: the fire watchdog now runs, checks the token live, and drops a plain-text alarm on Jeff's Desktop (section (i)).
 
 ### (a) 2026-10-24 — the database itself is gone (this outranks the token)
 
@@ -280,6 +280,69 @@ reporting an outage.
   same rot this pipeline has specialised in for eleven weeks. The rotation resumes the Monday after a
   token exists.
 
+### (i) 2026-12-07 — week 12: week 11 died on the token; the alarm that hid it is fixed
+
+**91 days dark.** Last publish still `Dc_tQYJFiEw` (2026-09-07); `data/instagram-published.jsonl`
+still 17 records, last write `2026-09-07T18:02:28Z`. `WorkBench/.env` mtime still `Sep 1 10:08`
+(97 days). Nothing on the credential side has changed, so the health gate ran once and cost 40 s.
+
+**What actually happened to the queued week (from `data/ig-queue.jsonl`, 69 lines, 6 queueIds,
+0 bad lines — last line per id wins):**
+
+| Slot | queueId | Status now | Token failures logged |
+|---|---|---|---|
+| Mon 11-30 | `20261130-1400-e5d2b5` | failed | 1 |
+| Tue 12-01 | `20261201-1400-0732fa` | failed | 22 |
+| Wed 12-02 | `20261202-1400-db189b` | failed | 24 |
+| Fri 12-04 | `20261204-1400-096306` | failed | 10 |
+| Sat 12-05 | `20261205-1400-8741cc` | failed | 5 |
+| Sun 12-06 | `20261206-1400-eb97a0` (carousel, 6 images) | failed | 1 |
+
+Every failure is the same verbatim `Create media container failed: … session has been invalidated
+because the user changed their password` (`code 190`). The 22:25 sweep reported it honestly:
+`stale-skipped=5, eligible=1, published=0 failed=1`. **The carousel is the only slot still inside
+the 48 h window** — it stays publishable until **Tue 2026-12-08 14:00 ET**; after that the whole
+queue is dead by policy (a backlog cannot mass-post).
+
+- Carousel assets re-verified with real bodies, not status codes: 6/6 `200`,
+  `cms-carousel-20261206-01..06.png`, 131,029–400,110 B, `PNG 1080x1350`. Caption 245 chars, 2 tags,
+  CTA present. So if a token appears in the next ~15 h, Sunday's carousel goes out with no further input.
+
+**The real defect found this week: the alarm was structurally incapable of alarming.**
+`cms-ig-fire-watchdog` (Mon–Fri 15:30) had two independent reasons to stay quiet:
+
+1. Its whole body was `tools/instagram-verify.ts`, which opens with `prisma.contentNode.findMany()`.
+   With the tenant deleted it printed a Prisma stack and exited 1 **before touching Instagram** —
+   the one state it exists to detect was the one it could not describe. (Confirmed live:
+   `IG watchdog ERROR: … tenant/user postgres.futxwjdirtywkkkxqxhd not found`, exit 1, run `1ddb070c`.)
+2. Its `Deliver:` target was `slack:D0BP8JYA15K`, a channel this profile has no gateway for — so
+   even a good message went nowhere. Same for the paused husk `cms-ig-publish-2026-09-09`
+   (retired in September, still in `jobs.json`).
+
+Fixed and **executed, not described**:
+
+- Rewrote `profiles/zaino/scripts/cms-ig-fire-watchdog.py`: file-queue-first like the sweep.
+  DNS-probes the tenant; only runs `instagram-verify.ts` when the tenant resolves. Always checks the
+  token live. Reads `data/ig-queue.jsonl` for slots that fell due in the last 48 h and their status.
+  Refreshes `C:\Users\jbmoh\Desktop\CMS-INSTAGRAM-BLOCKED.txt` while blocked (this profile has no
+  messaging platform, so the Desktop file *is* the wire) and deletes it when publishing resumes.
+- `hermes cron edit 183a14ba07f8 --deliver local` — the watchdog now delivers somewhere real.
+- `hermes cron run 183a14ba07f8` → **`completed`, run `396b3cdb`** (the previous built-in fire is
+  recorded `failed` with the Prisma stack). Output:
+  `[CMS IG] BLOCKED 91d dark — Instagram token invalid: … (code 190) (token_len=163)` +
+  `slots due in last 48h: 12-06 14:00 20261206-1400-eb97a0(failed)` + the named fix.
+- Removed the paused `cms-ig-publish-2026-09-09` husk (`55572e3eba6f`) so `jobs.json` stops
+  advertising a one-shot model that no longer exists.
+
+**Still nothing drafted for 12-14 → 12-20** (third speculative week refused) and **0 Higgsfield
+credits spent** (balance 270, reel still held). A queue that cannot publish is not progress; it is
+the same rot with fresher dates. The only remaining input is a human one:
+
+> Meta → app **CMS Social Manager `879813191659439`** → Instagram API setup → **Generate access
+> token** → Bitwarden `::cred` → `INSTAGRAM_ACCESS_TOKEN` in `C:\Umbrella\WorkBench\.env`.
+> Then nothing else: the hourly sweep publishes whatever is queued and inside 48 h, and the
+> watchdog starts deleting the Desktop alarm instead of writing it.
+
 ## Why those 20 never went out (verified from cron outputs, not guessed)
 
 | Cause | Count | Evidence |
@@ -389,14 +452,17 @@ of the 20 existing nodes. They should be reconciled (marked `ARCHIVED`) rather t
    only`, names the due post, exits 0.
 6. **Optional, only when you want the mirror:** restore/replace the Supabase project. Nothing on the
    publish path depends on it any more.
-7. Still open (Jeff's call): **restore an alarm path** — enable Slack for this profile, or run a
-   fleet-health digest from `default` that reads this profile's `hermes cron incidents`.
-   Without it, the next outage is equally silent. ~~Keep the desktop awake~~ — **done 2026-10-26**:
-   AC sleep/hibernate timers are now 0, so no more overnight scheduler blackholes.
+7. **Alarm path — partial fix 2026-12-07.** `cms-ig-fire-watchdog` now runs (`--deliver local`),
+   checks the token live every weekday 15:30, and refreshes `C:\Users\jbmoh\Desktop\CMS-INSTAGRAM-BLOCKED.txt`
+   while blocked. Still open (Jeff's call): a *push* channel — enable Slack for this profile, or run a
+   fleet-health digest from `default` that reads this profile's `hermes cron incidents` — because a
+   file on the Desktop only works when he is looking at the Desktop. ~~Keep the desktop awake~~ —
+   **done 2026-10-26**: AC sleep/hibernate timers are now 0, so no more overnight scheduler blackholes.
 
 ## Run log
 
 - **2026-11-23** — week 10. Blockers identical (tenant `ENOTFOUND`, token `OAuthException 190`, `.env` mtime `Sep 1 10:08`) so diagnosis cost 20 s and the rest of the run went into shipping **`1754e31`** — the file-backed queue is code now, and `instagram-publish-sweep.ts` publishes with no database at all (proved against the real dead tenant: `DB UNAVAILABLE … publishing from file queue only`, names the due post, exit 0). Found and fixed a second, self-inflicted blocker the builder couldn't see: the cron wrapper's dead-DB preflight `sys.exit(1)`'d *before* the sweep ran, which would have made the queue inert — it now warns and continues. **First week since 2026-09-07 with content written**: 6 of 7 slots for 11-30 → 12-06 are in `data/ig-queue.jsonl` (5 singles + the Foundation/Strength/Peak carousel), 11 assets live at 200, 0 Higgsfield credits spent, reel held until a token exists. Preview: `file=6 … future=6 bad-lines=0`. Run log for the human: still 17 published records; nothing has gone out in **77 days**.
+- **2026-12-07** — week 12; week 11 came back empty. **91 days dark** (last publish 2026-09-07 `Dc_tQYJFiEw`). All six queued slots 11-30 → 12-06 ran and failed on the same `OAuthException 190` (`ig-queue.jsonl`: 69 lines, 6 ids, failures 1/22/24/10/5/1; 22:25 sweep `stale-skipped=5 eligible=1`). Sunday's carousel is the only slot still inside the 48 h window — publishable until **Tue 12-08 14:00 ET**, assets 6/6 `200` with real bodies (131–400 KB, 1080x1350). Token `190 session invalidated` (`len=163`), `.env` mtime still `Sep 1 10:08`, tenant still `ENOTFOUND` but off the publish path. **Found and fixed the reason a 3-month outage produced no alarms:** `cms-ig-fire-watchdog` only wrapped `instagram-verify.ts`, which dies on `prisma.contentNode.findMany()` before checking Instagram, and delivered to a Slack channel this profile cannot reach. Rewrote it file-queue-first + live token check, `--deliver local`, forced fire → **`completed` (run `396b3cdb`)**, and it now writes `C:\Users\jbmoh\Desktop\CMS-INSTAGRAM-BLOCKED.txt` while blocked (deletes it when posting resumes). Removed the paused `cms-ig-publish-2026-09-09` husk. **0 nodes, 0 drafts for 12-14..12-20, 0 Higgsfield credits** — a token-only blocker does not justify a third speculative week. See section (i).
 - **2026-11-30** — week 11 dark, **84 days** (last publish 2026-09-07 `Dc_tQYJFiEw`; `instagram-published.jsonl` still 17 records). Fired **22:06** instead of 08:00 (14h late, catch-up after the box slept 11/29 ~21:00 → 11/30 22:06; doctor shows three sibling jobs 4h/6h50m/1d late, so this is host sleep, not a scheduler bug). Token `OAuthException 190 session has been invalidated … password changed` (`len=163`), `.env` mtime still `Sep 1 10:08`; tenant `ENOTFOUND` — but the DB is no longer on the publish path, which is the point. **First real attempt in 84 days:** the 22:06 sweep read the file queue, named the due Mon post, tried it, and recorded `20261130-1400-e5d2b5 marked failed (re-queue it to retry)` — and because the sweep re-queues `failed` entries in memory each run inside the 48 h window, that post is still publishable until Wed 12-02 14:00. Assets verified with real bodies (11/11; 25 KB WebP, 143 KB 1080×1350 PNG), all 6 captions machine-validated (186–245 chars, 2 tags, CTA). Tried to self-heal the token: Jeff's browser profile is **logged out** of the Meta console, so no credentials were entered and none will be. **0 nodes, 0 drafts for 12-07..12-13, 0 Higgsfield credits** — a token-only blocker does not justify a second speculative week. See section (h).
 - **2026-09-28** — found the one-shot publisher model already dead (15 grace-window retirements); built the recurring sweep. No content drafted (token dead).
 - **2026-10-05** — week 3 dark. Token re-verified live and **still dead** (`OAuthException 190`); `WorkBench/.env` mtime `Sep 1 10:08` (nothing written since). 20 unpublished nodes, all 8/29–9/23; 48h stale-skip → sweep eligible=0, so nothing is publishable and nothing was published. Sweep healthy (hourly, last run 10/05 08:00 `ok`). `cms-ig-token-refresh` fired 10/01 and recorded the dead token verbatim — deliver `local`, so unseen. Target week 10/12–10/18: 0 nodes created (health gate: draft nothing while the token is dead). 0 Higgsfield credits spent. `hermes cron doctor` still lists fire-watchdog, backup watchdog and GSC watchdog as *not delivered* — no alarm wire.
