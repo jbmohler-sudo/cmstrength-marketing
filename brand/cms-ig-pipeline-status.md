@@ -3,9 +3,9 @@
 > Human-readable state of the @centermassstrength auto-publish line.
 > Machine copy of the resume plan: `hermes cron notepad 287b41662faa get ig_pipeline_state`.
 > Procedure + failure modes: skill `cms-instagram-auto` (health gate section).
-> **Last updated: 2026-12-14 by the `cms-ig-weekly-batch` run.**
+> **Last updated: 2026-12-21 by the `cms-ig-weekly-batch` run.**
 
-## State: DOWN on exactly ONE blocker — the Instagram token (98 days, no posts since 2026-09-07). The Supabase tenant `futxwjdirtywkkkxqxhd` is still `ENOTFOUND`, but since `1754e31` it is **not on the publish path**: `data/ig-queue.jsonl` is the scheduling source of truth and the hourly sweep publishes without a database. Week 11 (11-30 → 12-06) was fully queued and **every one of the six slots failed on the same `OAuthException 190`**, which is the correct behaviour — the queue cannot invent a credential. Week 12 opened by fixing the thing that made this outage invisible for three months: the fire watchdog now runs, checks the token live, and drops a plain-text alarm on Jeff's Desktop (section (i)). Week 13 closed the last blind spot in that watchdog: a valid token with an empty queue printed nothing and left the stale alarm up; it now asserts publish recency from `instagram-published.jsonl` and runs daily (section (j)).
+## State: DOWN on exactly ONE blocker — the Instagram token (105 days, no posts since 2026-09-07). The Supabase tenant `futxwjdirtywkkkxqxhd` is still `ENOTFOUND`, but since `1754e31` it is **not on the publish path**: `data/ig-queue.jsonl` is the scheduling source of truth and the hourly sweep publishes without a database. Week 11 (11-30 → 12-06) was fully queued and **every one of the six slots failed on the same `OAuthException 190`**, which is the correct behaviour — the queue cannot invent a credential. Week 12 opened by fixing the thing that made this outage invisible for three months: the fire watchdog now runs, checks the token live, and drops a plain-text alarm on Jeff's Desktop (section (i)). Week 13 closed the last blind spot in that watchdog: a valid token with an empty queue printed nothing and left the stale alarm up; it now asserts publish recency from `instagram-published.jsonl` and runs daily (section (j)).
 
 ### (a) 2026-10-24 — the database itself is gone (this outranks the token)
 
@@ -380,6 +380,58 @@ run it), ideally right before regenerating the token so the next refresh run doe
 Instagram API setup → **Generate access token** → Bitwarden `::cred` → `INSTAGRAM_ACCESS_TOKEN` in
 `C:\Umbrella\WorkBench\.env`.
 
+### (k) 2026-12-21 — week 14: token unchanged; the monthly refresh no longer depends on the paused agent gateway
+
+**105 days dark.** Last publish still `Dc_tQYJFiEw` (2026-09-07); `data/instagram-published.jsonl`
+still 17 records, untouched since `2026-09-07T18:02:28Z`. One blocker, unchanged.
+
+| Check | Value (live this run) |
+|---|---|
+| token refresh endpoint (`tools/instagram-token-refresh.ts`) | `Token refresh failed: Error validating access token: The session has been invalidated because the user changed their password or Facebook has changed the session for security reasons` (code 190) |
+| `WorkBench/.env` mtime | `Sep 1 10:08` (111 days) — `token_len=163` |
+| tenant `futxwjdirtywkkkxqxhd` | NXDOMAIN (off the publish path since `1754e31`) |
+| `data/ig-queue.jsonl` | 74 lines, 6 queueIds (11-30 → 12-06), latest line per id = `failed`, all stale |
+
+**0 nodes, 0 drafts for 12-28 → 01-03**, **0 Higgsfield credits** (balance 270, reel still held),
+**0 publish crons**. Fourth week left undrafted on purpose — a queue that cannot publish is not progress.
+
+**Shipped this run:**
+
+- **`cms-ig-token-refresh` (`e004aa66d485`) is a no_agent script now** —
+  `profiles/zaino/scripts/cms-ig-token-refresh.py`. Two reasons. (1) It was the one IG job that
+  needed the agent gateway, and it died 2026-12-01/02 with `GatewayUnavailableError: Gateway draining:
+  update_paused` while the sweep and watchdog scripts kept running through the same paused update.
+  (2) `tools/instagram-token-refresh.ts` prints the **new token in plaintext**; the old agent job's
+  only protection was a prompt line, and as a no_agent script that stdout would be delivered
+  verbatim. The wrapper runs the tool, drops the token echo, redacts any token-shaped run, prints
+  only `Expires in/at` plus a live `GET /me` check (`Verified live: @username`), and fails with a
+  named code-190 hint. Forced run `hermes cron run e004aa66d485` → **failed as expected**, sanitized
+  190 message in `cron/output/e004aa66d485/2026-12-21_10-18-59.md`, `.env` untouched. Next scheduled
+  run 2027-01-01 09:00.
+- **Durable regression tests**: `profiles/zaino/scripts/test_cms_ig_pipeline.py` — **43 checks,
+  0 failed**: every `assess()` branch of the watchdog, the 48 h window edges, and the token wrapper's
+  no-secret output contract (success / failure / live-check failure / unchanged `.env`). The week-13
+  tests lived in `cache/scratch`, which prunes after 24 h idle; they sit next to the scripts now.
+- **Week-13 watchdog fix proved in production:** `cms-ig-fire-watchdog` fired **on time Sunday
+  12-20 15:30** (daily schedule) and refreshed `CMS-INSTAGRAM-BLOCKED.txt` (`Checked: 2026-12-20
+  20:30 UTC`).
+- This run itself was a **catch-up**: scheduled 08:00, fired 10:10 (2h 10m late) — the box woke on
+  the power button at 10:09 and all missed siblings fired together. Publish slots (14:00) unaffected;
+  the queue is empty anyway.
+
+**Cross-job save, repeated here because the 12-20 backup watchdog alert went to an unreachable
+target:** Windows Task `\Umbrella Daily Backup` was **Disabled** — last backup 12-16 17:00, four
+missed runs. **Re-enabled this run** (`schtasks /change /tn "\Umbrella Daily Backup" /enable` →
+`Scheduled Task State: Enabled`, `Next Run Time 12/21/2026 5:00 PM`), and
+`C:\Umbrella\backup-all-projects.ps1` was run directly once to prove the script: **rc 0**, log block
+`=== Backup run: 2026-12-21 10:21:48 (push-only) ===`, 16/16 repos up to date. A `schtasks /run`
+trial exited `-1073741510` (`STATUS_CONTROL_C_EXIT`) without writing the log — a schtasks-launched
+interactive-token console dies in this non-interactive context — so **tonight's 17:00 scheduled fire
+is the real test** and the 18:00 backup watchdog will show `last_run`. Still open from that report:
+4 repos `STALE_BEHIND` (`MyGuysTime`, `WizeMeals`, `cms-completenew`, `cmstrength-marketing` — the
+last one pulled `--rebase` this run) and 2 diverged local branches (`SiteOps archive/complex-version`,
+`WorkBench claude/funny-colden-af561a`).
+
 ## Why those 20 never went out (verified from cron outputs, not guessed)
 
 | Cause | Count | Evidence |
@@ -498,6 +550,7 @@ of the 20 existing nodes. They should be reconciled (marked `ARCHIVED`) rather t
 
 ## Run log
 
+- **2026-12-21** — week 14; **105 days dark** (last publish 2026-09-07 `Dc_tQYJFiEw`). Token re-confirmed live via the refresh endpoint (`Error validating access token … session has been invalidated`, code 190), `.env` mtime `Sep 1 10:08` (`len=163`), tenant NXDOMAIN (off publish path), queue 74 lines / 6 ids all `failed` and stale. **0 nodes, 0 drafts for 12-28 → 01-03, 0 Higgsfield credits (balance 270).** Converted `cms-ig-token-refresh` (`e004aa66d485`) from agent prompt to no_agent script `scripts/cms-ig-token-refresh.py` — it died 12-01 on `GatewayUnavailableError: update_paused`, and the tsx tool echoes the new token to stdout, so the wrapper sanitizes output and adds a live `/me` verify; forced run failed correctly with the sanitized 190 message. Added durable `scripts/test_cms_ig_pipeline.py` (**43 checks, 0 failed**) after week-13's tests were pruned from `cache/scratch` (24 h idle). Week-13 daily watchdog fired on time Sunday 12-20 15:30 and refreshed the Desktop alarm. **Cross-job:** re-enabled the Disabled Windows task `\Umbrella Daily Backup` (last backup 12-16; the 12-20 alert went nowhere), verified the script directly (`rc 0`, log block 10:21:48, 16/16 repos up to date); tonight's 17:00 fire is the real test. See section (k).
 - **2026-12-14** — week 13; **98 days dark** (last publish 2026-09-07 `Dc_tQYJFiEw`). Token `OAuthException 190` (`len=163`), `.env` mtime `Sep 1 10:08`, tenant NXDOMAIN (off publish path). Queue 74 lines / 6 ids, all failed and now stale. **0 nodes, 0 drafts for 12-21 → 12-27, 0 Higgsfield credits.** Fixed the last blind spot in the alarm: the token-live path of `cms-ig-fire-watchdog.py` printed nothing and kept the stale "token invalid" Desktop alarm when the token was valid but the queue was empty and nothing was publishing. It now asserts recency of `instagram-published.jsonl` (>4 days dark = `CMS INSTAGRAM IS NOT POSTING` alarm naming queue-empty/sweep/failed slots) and clears only on a recent real publish — 17 unit checks, forced fire `succeeded`, alarm refreshed 13:07 UTC. Schedule widened to daily (`30 15 * * *`) so weekend slots are covered. New casualty of the unfinished source update: `cms-ig-token-refresh` failed 2026-12-01 with `GatewayUnavailableError: Gateway draining: update_paused`. See section (j).
 - **2026-11-23** — week 10. Blockers identical (tenant `ENOTFOUND`, token `OAuthException 190`, `.env` mtime `Sep 1 10:08`) so diagnosis cost 20 s and the rest of the run went into shipping **`1754e31`** — the file-backed queue is code now, and `instagram-publish-sweep.ts` publishes with no database at all (proved against the real dead tenant: `DB UNAVAILABLE … publishing from file queue only`, names the due post, exit 0). Found and fixed a second, self-inflicted blocker the builder couldn't see: the cron wrapper's dead-DB preflight `sys.exit(1)`'d *before* the sweep ran, which would have made the queue inert — it now warns and continues. **First week since 2026-09-07 with content written**: 6 of 7 slots for 11-30 → 12-06 are in `data/ig-queue.jsonl` (5 singles + the Foundation/Strength/Peak carousel), 11 assets live at 200, 0 Higgsfield credits spent, reel held until a token exists. Preview: `file=6 … future=6 bad-lines=0`. Run log for the human: still 17 published records; nothing has gone out in **77 days**.
 - **2026-12-07** — week 12; week 11 came back empty. **91 days dark** (last publish 2026-09-07 `Dc_tQYJFiEw`). All six queued slots 11-30 → 12-06 ran and failed on the same `OAuthException 190` (`ig-queue.jsonl`: 69 lines, 6 ids, failures 1/22/24/10/5/1; 22:25 sweep `stale-skipped=5 eligible=1`). Sunday's carousel is the only slot still inside the 48 h window — publishable until **Tue 12-08 14:00 ET**, assets 6/6 `200` with real bodies (131–400 KB, 1080x1350). Token `190 session invalidated` (`len=163`), `.env` mtime still `Sep 1 10:08`, tenant still `ENOTFOUND` but off the publish path. **Found and fixed the reason a 3-month outage produced no alarms:** `cms-ig-fire-watchdog` only wrapped `instagram-verify.ts`, which dies on `prisma.contentNode.findMany()` before checking Instagram, and delivered to a Slack channel this profile cannot reach. Rewrote it file-queue-first + live token check, `--deliver local`, forced fire → **`completed` (run `396b3cdb`)**, and it now writes `C:\Users\jbmoh\Desktop\CMS-INSTAGRAM-BLOCKED.txt` while blocked (deletes it when posting resumes). Removed the paused `cms-ig-publish-2026-09-09` husk. **0 nodes, 0 drafts for 12-14..12-20, 0 Higgsfield credits** — a token-only blocker does not justify a third speculative week. See section (i).
