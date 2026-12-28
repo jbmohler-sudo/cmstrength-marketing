@@ -3,9 +3,9 @@
 > Human-readable state of the @centermassstrength auto-publish line.
 > Machine copy of the resume plan: `hermes cron notepad 287b41662faa get ig_pipeline_state`.
 > Procedure + failure modes: skill `cms-instagram-auto` (health gate section).
-> **Last updated: 2026-12-21 by the `cms-ig-weekly-batch` run.**
+> **Last updated: 2026-12-28 by the `cms-ig-weekly-batch` run.**
 
-## State: DOWN on exactly ONE blocker — the Instagram token (105 days, no posts since 2026-09-07). The Supabase tenant `futxwjdirtywkkkxqxhd` is still `ENOTFOUND`, but since `1754e31` it is **not on the publish path**: `data/ig-queue.jsonl` is the scheduling source of truth and the hourly sweep publishes without a database. Week 11 (11-30 → 12-06) was fully queued and **every one of the six slots failed on the same `OAuthException 190`**, which is the correct behaviour — the queue cannot invent a credential. Week 12 opened by fixing the thing that made this outage invisible for three months: the fire watchdog now runs, checks the token live, and drops a plain-text alarm on Jeff's Desktop (section (i)). Week 13 closed the last blind spot in that watchdog: a valid token with an empty queue printed nothing and left the stale alarm up; it now asserts publish recency from `instagram-published.jsonl` and runs daily (section (j)).
+## State: DOWN on exactly ONE blocker — the Instagram token (105 days, no posts since 2026-09-07). The Supabase tenant `futxwjdirtywkkkxqxhd` is still `ENOTFOUND`, but since `1754e31` it is **not on the publish path**: `data/ig-queue.jsonl` is the scheduling source of truth and the hourly sweep publishes without a database. Week 11 (11-30 → 12-06) was fully queued and **every one of the six slots failed on the same `OAuthException 190`**, which is the correct behaviour — the queue cannot invent a credential. Week 12 opened by fixing the thing that made this outage invisible for three months: the fire watchdog now runs, checks the token live, and drops a plain-text alarm on Jeff's Desktop (section (i)). Week 13 closed the last blind spot in that watchdog: a valid token with an empty queue printed nothing and left the stale alarm up; it now asserts publish recency from `instagram-published.jsonl` and runs daily (section (j)). Week 15 found the wire itself had silently come loose — the Desktop alarm was missing from the real Desktop while a stale copy sat in a OneDrive Desktop folder — and now writes both (section (l)).
 
 ### (a) 2026-10-24 — the database itself is gone (this outranks the token)
 
@@ -548,7 +548,46 @@ of the 20 existing nodes. They should be reconciled (marked `ARCHIVED`) rather t
    file on the Desktop only works when he is looking at the Desktop. ~~Keep the desktop awake~~ —
    **done 2026-10-26**: AC sleep/hibernate timers are now 0, so no more overnight scheduler blackholes.
 
+### (l) 2026-12-28 — week 15: token unchanged; the Desktop alarm wire was broken and is fixed
+
+**111 days dark.** Last publish still `Dc_tQYJFiEw` (2026-09-07); `data/instagram-published.jsonl`
+still 17 records, untouched since `2026-09-07T18:02:28Z`. One blocker, unchanged.
+
+| Check | Value (live this run) |
+|---|---|
+| `GET graph.instagram.com/v21.0/me` | `OAuthException` code **190** — session invalidated (password change) |
+| `WorkBench/.env` mtime | `Sep 1 10:08` — `token_len=163` |
+| tenant `futxwjdirtywkkkxqxhd` | NXDOMAIN (off the publish path since `1754e31`) |
+| `data/ig-queue.jsonl` | 74 lines, 6 queueIds (11-30 → 12-06), latest line per id = `failed`, all stale |
+| hourly sweep | firing hourly (11:07 today), silent no-op — correct |
+| fire watchdog | fired daily 15:30 through 12-27 (output files 12-21..12-27 exist) |
+
+**0 nodes, 0 drafts for 01-04 → 01-10**, **0 Higgsfield credits** (balance 270, reel held),
+**0 publish crons**. Fifth week left undrafted on purpose.
+
+**What was actually broken this week — the alarm file.** `C:\Users\jbmoh\Desktop\CMS-INSTAGRAM-BLOCKED.txt`
+did not exist when this run checked, even though the watchdog fired 12-22..12-27 with no error
+(outputs show the BLOCKED line, no write error). A second Desktop folder that OneDrive created
+on `2026-12-22` (`C:\Users\jbmoh\OneDrive\Desktop\`) still held a **stale Dec-21 copy**
+(`Checked: 2026-12-21 20:30 UTC`). `User Shell Folders` still points the shell at
+`%USERPROFILE%\Desktop`, so the visible Desktop had no alarm. Fix in `scripts/cms-ig-fire-watchdog.py`:
+`alarm_targets()` = real Desktop + OneDrive mirror when that folder exists; `write_alarm()` writes
+all targets and returns `(written, failed)`; `clear_alarm()` removes both; `main()` now prints
+`alarm updated: <paths>` so a future silent regression shows up in the cron output.
+`test_cms_ig_pipeline.py` → **49 checks, 0 failed** (6 new). Live run printed
+`alarm updated: C:\Users\jbmoh\Desktop\..., C:\Users\jbmoh\OneDrive\Desktop\...` and both files
+are 810 bytes, `Checked: 2026-12-28 16:14 UTC`.
+
+**Cross-job confirmed:** Windows task `\Umbrella Daily Backup` ran every night 12-21 → 12-27 at
+17:00 (`Last Result: 0`, log `=== Backup run: 2026-12-27 17:00:02 (push-only) ===`, **16/16 repos
+up to date**). The four STALE_BEHIND repos and both diverged-branch notes from the 12-20 report
+are cleared. Next run 12-28 17:00.
+
+---
+
 ## Run log
+
+- **2026-12-28** — week 15; **111 days dark** (last publish 2026-09-07 `Dc_tQYJFiEw`). Token re-confirmed live via `/me`: `OAuthException 190 session invalidated` (`len=163`, `.env` mtime `Sep 1 10:08`); tenant NXDOMAIN (off publish path); queue 74 lines / 6 ids all `failed` and stale; sweep hourly no-op. **0 nodes, 0 drafts for 01-04 → 01-10, 0 Higgsfield credits.** Found the Desktop alarm file missing from the real Desktop (stale Dec-21 copy in `OneDrive\Desktop`): watchdog now writes both targets, clears both, and names the paths in its output; tests 49 checks / 0 failed. Backup task healthy all week (12-21..12-27 17:00, rc 0, 16/16 up to date). See section (l).
 
 - **2026-12-21** — week 14; **105 days dark** (last publish 2026-09-07 `Dc_tQYJFiEw`). Token re-confirmed live via the refresh endpoint (`Error validating access token … session has been invalidated`, code 190), `.env` mtime `Sep 1 10:08` (`len=163`), tenant NXDOMAIN (off publish path), queue 74 lines / 6 ids all `failed` and stale. **0 nodes, 0 drafts for 12-28 → 01-03, 0 Higgsfield credits (balance 270).** Converted `cms-ig-token-refresh` (`e004aa66d485`) from agent prompt to no_agent script `scripts/cms-ig-token-refresh.py` — it died 12-01 on `GatewayUnavailableError: update_paused`, and the tsx tool echoes the new token to stdout, so the wrapper sanitizes output and adds a live `/me` verify; forced run failed correctly with the sanitized 190 message. Added durable `scripts/test_cms_ig_pipeline.py` (**43 checks, 0 failed**) after week-13's tests were pruned from `cache/scratch` (24 h idle). Week-13 daily watchdog fired on time Sunday 12-20 15:30 and refreshed the Desktop alarm. **Cross-job:** re-enabled the Disabled Windows task `\Umbrella Daily Backup` (last backup 12-16; the 12-20 alert went nowhere), verified the script directly (`rc 0`, log block 10:21:48, 16/16 repos up to date); tonight's 17:00 fire is the real test. See section (k).
 - **2026-12-14** — week 13; **98 days dark** (last publish 2026-09-07 `Dc_tQYJFiEw`). Token `OAuthException 190` (`len=163`), `.env` mtime `Sep 1 10:08`, tenant NXDOMAIN (off publish path). Queue 74 lines / 6 ids, all failed and now stale. **0 nodes, 0 drafts for 12-21 → 12-27, 0 Higgsfield credits.** Fixed the last blind spot in the alarm: the token-live path of `cms-ig-fire-watchdog.py` printed nothing and kept the stale "token invalid" Desktop alarm when the token was valid but the queue was empty and nothing was publishing. It now asserts recency of `instagram-published.jsonl` (>4 days dark = `CMS INSTAGRAM IS NOT POSTING` alarm naming queue-empty/sweep/failed slots) and clears only on a recent real publish — 17 unit checks, forced fire `succeeded`, alarm refreshed 13:07 UTC. Schedule widened to daily (`30 15 * * *`) so weekend slots are covered. New casualty of the unfinished source update: `cms-ig-token-refresh` failed 2026-12-01 with `GatewayUnavailableError: Gateway draining: update_paused`. See section (j).
