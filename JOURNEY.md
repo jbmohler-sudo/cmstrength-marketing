@@ -11,8 +11,9 @@
 ---
 
 ## Current State
-> Updated: 2026-12-02
+> Updated: 2026-12-22
 
+- **2026-12-22 keep-alive (PR, not live):** daily Vercel Cron `GET /api/keep-alive` pings both Free-plan Supabase projects so they do not auto-pause. Endpoint and cron are on branch `cursor/vercel-keep-alive-cron-8a50`; production still needs the PR merged. Env vars `CMS_SUPABASE_URL`, `CMS_SUPABASE_ANON_KEY`, `WIZEMEALS_SUPABASE_URL`, and `WIZEMEALS_SUPABASE_ANON_KEY` are already set on the Vercel project.
 - **2026-12-02 blog publish:** "Powerlifting and Hypertrophy Program" guide live (55 posts), Programming & Periodization silo, full publish checklist + silo links in commit 7d57c86560.
 - **2026-11-06 silo repair:** link audit of all 54 posts found the Oct 3 weave intact on pre-Oct-3 posts but drift on the 17 published since (5 orphans, 12 spokes missing their pillar link, 11 index cards appended to the wrong group). 36 in-body links added across 18 posts and the cards re-homed; back to 0 orphans, every spoke links its pillar, all 6 pillars link every spoke (32f0ae9).
 - **2026-10-04 TDEE calculator:** `/tools/tdee-calculator` built (own code) and linked from every footer, the tools index, both sitemaps and the TDEE post. Squat-guide JSON-LD comma fixed (GSC structured-data email); Validate fix pending in GSC.
@@ -87,6 +88,7 @@ which also makes its content more credible on health-adjacent topics.
 | One shipping rule across all repos (AGENTS.md); publish-direct approval covers posts only | Cloud agents (Muse) couldn't see rules kept in CLAUDE.md / `../` files; the local backup pushes any commit on `main`, so "commit but don't push" rules silently shipped | 2026-09-25 | Locked |
 | Every publish adds its `<loc>` to BOTH `sitemap.xml` and `sitemap-2026.xml` | robots.txt serves sitemap-2026; checklist naming only sitemap.xml left 14 URLs out of the served sitemap | 2026-09-26 | Locked |
 | CMS never links to sibling products; SEO.md §2 re-tightened to match the Hard Rule | The Sept 16 relaxation in SEO.md contradicted the Hard Rules; one rule, CMS stays a pure product site | 2026-10-03 | Locked |
+| Daily Vercel Cron keep-alive on the marketing project pings both Free-plan Supabase projects | Free-plan projects auto-pause without periodic REST traffic; one daily GET is enough and stays on this static host | 2026-12-22 | Locked |
 
 ---
 
@@ -98,6 +100,14 @@ which also makes its content more credible on health-adjacent topics.
 ---
 
 ## Session Log
+
+### 2026-12-22 — Daily Supabase keep-alive cron (1cff4e8)
+**Did:** Added `api/keep-alive.js` (`GET /api/keep-alive`) on this static Vercel project (no Next.js; root `api/` convention). The handler reads the four Supabase env vars, GETs `/rest/v1/keep_alive?select=*&limit=1` on each project with `apikey` and `Authorization: Bearer`, and returns 200 `{ ok: true, results, timestamp }` only when both succeed. Missing env or either failure returns 500 with status/error info and never echoes keys. Merged a daily cron into existing `vercel.json` at `"0 12 * * *"` targeting `/api/keep-alive` (`trailingSlash` is false). Verified with `node --check`, a local handler test (success, missing env, partial failure, thrown fetch, no key leakage), JSON parse of `vercel.json`, and `scripts/check-blog-cta-leftovers.sh`.
+**Decided:** Keep-alive lives on the marketing Vercel project as a daily cron (Decisions Log).
+**Killed:** —
+**Deferred:** Merge to `main` so the production cron actually runs; confirm `/api/keep-alive` returns 200 after deploy.
+**State after:** Branch ready for review; production unchanged until merge.
+**Next:** Review and merge the PR, then confirm the production cron and a 200 from `/api/keep-alive`.
 
 ### 2026-12-02 — Published Powerlifting and Hypertrophy Program guide (7d57c86560)
 **Did:** Wednesday blog publish from the OpenSEO saved-keyword queue: "powerlifting and hypertrophy program" (vol 50, KD 0), the highest-volume keyword with no dedicated post. Higher-volume candidates were already targeted by existing posts (peaking by the meet-prep pillar's keywords, "how to program powerlifting" by powerlifting-program-guide), so this was the top clean gap; 3+ unused keywords remain (Candito, GZCL), no refill research needed. New post `public/blog/powerlifting-and-hypertrophy-program.html` (3,241 words, Rugged Pro voice, 4 verified citations: Schoenfeld 2014, Morton 2016, Schoenfeld 2017, Williams 2017) with generated hero image, filed in Programming & Periodization. Publish commit carried the full AGENTS.md checklist plus the silo step: card in the Programming section of blog.html (18 → 19 ARTICLES), in-body pillar link to the periodization guide, lateral links to bodybuilding-vs-powerlifting and submaximal-training, back-link added to the pillar's Hypertrophy/Accumulation section, loc in both sitemaps (80 URLs, identical sets, /signup kept), homepage #guides card at front with the oldest (powerlifting-autoregulation) removed. CTA-leftover check passed; JSON-LD parses. Content Calendar event created for Thu 2026-12-03 09:00 ET ("CMS X | Powerlifting and Hypertrophy").
@@ -124,14 +134,6 @@ which also makes its content more credible on health-adjacent topics.
 **Deferred:** A JSON-LD check in the publish checklist so a bad comma cannot ship again; internal links to the calculator from the other fueling posts.
 **State after:** Committed locally; push pending Jeff's go-ahead. In GSC, click Validate fix on the structured data issue once the squat-guide fix is live.
 **Next:** Push, confirm Vercel READY and `/tools/tdee-calculator` returns 200, request indexing for it, then check DataForSEO for "tdee calculator" volume against the next tool to build.
-
-### 2026-10-03 — WizeMeals links out, 30 titles fixed, homepage Latest Guides (a8e5721, b7152da, c6ce6bc) (Claude)
-**Did:** Removed both WizeMeals links from `carbs-for-powerlifting` (now internal links to tdee-for-lifters and simple-food-systems-for-lifters); no sibling-product links remain site-wide. `docs/SEO.md` §2 re-tightened to match the Hard Rule. Cut 30 titles (27 posts, 3 tools) from 62 to 110 characters down to 60 or less, keyword first, `| CMS` at the end; H1s, URLs, OG and schema unchanged. New homepage section `#guides` ("Latest training guides"): 6 newest posts as photo cards between the FAQ and pricing, plus a link to `/blog`. Rendered at 1280px and 390px, no JS errors, no horizontal scroll; zero broken internal links.
-**Decided:** CMS never links to sibling products; the Hard Rule wins over the Sept 16 SEO.md relaxation (Jeff, 2026-10-03). Every publish also updates the homepage `#guides` block (AGENTS.md checklist step 4, Jeff approved).
-**Killed:** The WizeMeals TDEE-calculator and meal-planner links.
-**Deferred:** Meta descriptions over 160 characters; ~57 short anchors.
-**State after:** Live on main.
-**Next:** Request indexing on the September posts; keep `#guides` current when posts publish.
 
 > Older sessions archived in [JOURNEY_ARCHIVE.md](JOURNEY_ARCHIVE.md).
 

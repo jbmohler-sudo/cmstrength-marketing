@@ -2,6 +2,14 @@
 
 > Older session history from [JOURNEY.md](JOURNEY.md), newest first.
 
+### 2026-10-03 — WizeMeals links out, 30 titles fixed, homepage Latest Guides (a8e5721, b7152da, c6ce6bc) (Claude)
+**Did:** Removed both WizeMeals links from `carbs-for-powerlifting` (now internal links to tdee-for-lifters and simple-food-systems-for-lifters); no sibling-product links remain site-wide. `docs/SEO.md` §2 re-tightened to match the Hard Rule. Cut 30 titles (27 posts, 3 tools) from 62 to 110 characters down to 60 or less, keyword first, `| CMS` at the end; H1s, URLs, OG and schema unchanged. New homepage section `#guides` ("Latest training guides"): 6 newest posts as photo cards between the FAQ and pricing, plus a link to `/blog`. Rendered at 1280px and 390px, no JS errors, no horizontal scroll; zero broken internal links.
+**Decided:** CMS never links to sibling products; the Hard Rule wins over the Sept 16 SEO.md relaxation (Jeff, 2026-10-03). Every publish also updates the homepage `#guides` block (AGENTS.md checklist step 4, Jeff approved).
+**Killed:** The WizeMeals TDEE-calculator and meal-planner links.
+**Deferred:** Meta descriptions over 160 characters; ~57 short anchors.
+**State after:** Live on main.
+**Next:** Request indexing on the September posts; keep `#guides` current when posts publish.
+
 ### 2026-10-03 — Silo interlinking pass + internal-URL hygiene (03cd92f, 4549542) (Claude)
 **Did:** Link-graph audit of every page. Found 498 internal links pointing at 308 redirects (`/index`, `/index#x`, `/methodology/index`, `/blog.html`, `/tools.html`), the source of GSC's "Page with redirect" rows; all now clean URLs, `cms-nav.js` too. Self-canonicals on the 9 indexable pages without one; `noindex` on `/signup` (magic-link page, was indexed empty; also dropped from `sitemap.xml`, where 4a0da87 had added it); footer Tools column lists all 6 tools + `/tools` on every page; `/tools` added to both sitemaps (53 URLs, identical sets); 301 for `/blog/macrocycle-explained`. Silos: pillars of After-40, Adaptive, Meet Prep and Fueling linked to none or almost none of their spokes, 21 spokes had no in-article link from their own silo, and 4 posts were orphans (menopause, stop-at-discomfort, sled drags, deadlift form). Now every spoke links up to its pillar and to at least one sibling in the body, every pillar links down to all spokes, and KEEP READING cards stay in-silo. RPE moved to The Adaptive System group on `/blog` per `docs/silo-architecture.md`. Verified: zero broken internal links, zero links to redirects, zero orphans, tag balance unchanged, pages render (headless Chromium).
 **Decided:** —
